@@ -24,18 +24,24 @@ function publicBase(req: Request): string {
   return `${proto}://${req.get('host')}`;
 }
 
+// When API_KEY auth is enabled (server.ts), generated proxy URLs must carry
+// the key or the player/subtitle fetches would 401 mid-playback.
+function keyParam(): string {
+  return process.env.API_KEY ? `&key=${encodeURIComponent(process.env.API_KEY)}` : '';
+}
+
 export function proxiedHlsUrl(req: Request, url: string, ref?: string): string {
   const refParam = ref ? `&ref=${encodeURIComponent(ref)}` : '';
-  return `${publicBase(req)}/api/proxy/hls?url=${encodeURIComponent(url)}${refParam}`;
+  return `${publicBase(req)}/api/proxy/hls?url=${encodeURIComponent(url)}${refParam}${keyParam()}`;
 }
 
 function proxiedVideoUrl(req: Request, url: string): string {
-  return `${publicBase(req)}/api/proxy/video?url=${encodeURIComponent(url)}`;
+  return `${publicBase(req)}/api/proxy/video?url=${encodeURIComponent(url)}${keyParam()}`;
 }
 
 export function proxiedSubtitleUrl(req: Request, url: string, ref?: string): string {
   const refParam = ref ? `&ref=${encodeURIComponent(ref)}` : '';
-  return `${publicBase(req)}/api/proxy/subtitle?url=${encodeURIComponent(url)}${refParam}`;
+  return `${publicBase(req)}/api/proxy/subtitle?url=${encodeURIComponent(url)}${refParam}${keyParam()}`;
 }
 
 function rewriteHlsPlaylist(req: Request, body: string, sourceUrl: string, ref?: string): string {
@@ -351,6 +357,30 @@ router.get('/servers', async (req: Request, res: Response) => {
     if (source === 'megaplay') allServers = [{ name: 'MegaPlay Direct', sourceId: String(epNum), type: type === 'dub' ? 'dub' : 'sub' }];
 
     const filtered = type === 'all' ? allServers : allServers.filter((s: any) => s.type === type);
+
+    // Audio categories, exposed alongside the flat `servers` list. `hindi`
+    // carries the Hindi-dub servers from DesiDub whenever that source has
+    // this episode: directly when source=desidub (its dub track IS the Hindi
+    // dub), otherwise via a best-effort cross-source lookup.
+    const slim = (s: any) => ({ name: s.name, sourceId: s.sourceId, type: s.type });
+    const categories: { sub: any[]; dub: any[]; hindi: any[] } = {
+      sub: allServers.filter((s: any) => s.type === 'sub').map(slim),
+      dub: allServers.filter((s: any) => s.type === 'dub').map(slim),
+      hindi: [],
+    };
+    if (source === 'desidub') {
+      categories.hindi = categories.dub;
+    } else if ((siteIds as any).siteIds?.desidub) {
+      try {
+        const ddEps = await fetchEpisodes('desidub', siteIds);
+        const ddEp = !ddEps.error && ddEps.episodes.find((e: any) => Math.round(e.num) === epNum);
+        if (ddEp) {
+          const ddServers = await getDesidubServers(ddEp.id);
+          categories.hindi = ddServers.filter((s: any) => s.type === 'dub').map(slim);
+        }
+      } catch { /* Hindi lookup is best-effort; sub/dub still return */ }
+    }
+
     return res.json({
       anilistId: siteIds.anilistId,
       malId: siteIds.malId,
@@ -360,6 +390,8 @@ router.get('/servers', async (req: Request, res: Response) => {
       source,
       siteId: epResult.siteId,
       servers: filtered.map((s: any) => ({ name: s.name, sourceId: s.sourceId, type: s.type })),
+      categories,
+      hindiAvailable: categories.hindi.length > 0,
     });
   } catch (e) {
     return res.status(500).json({ error: String(e) });
@@ -529,6 +561,9 @@ async function watchHandler(req: Request, res: Response, directAnikotoId?: strin
         title: siteIds.title,
         episode: epNum,
         type,
+        // DesiDub's dub track is the Hindi dub — label it so clients can
+        // present a real "Hindi" category instead of a generic "dub".
+        audio: type === 'dub' ? 'hindi' : type,
         source,
         server: usedServer,
         availableServers: filtered.map((s: any) => s.name),
@@ -607,7 +642,7 @@ router.get('/proxy/hls', async (req: Request, res: Response) => {
   try {
     const upstream = await axios.get(url, {
       responseType: 'arraybuffer',
-      timeout: 15000,
+      timeout: 45000,
       httpsAgent: new https.Agent({ rejectUnauthorized: false }),
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36',
@@ -682,7 +717,7 @@ router.get('/proxy/subtitle', async (req: Request, res: Response) => {
     const upstream = await axios.get(url, {
       responseType: 'text',
       transformResponse: (d) => d,
-      timeout: 10000,
+      timeout: 45000,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36',
         'Accept': '*/*',
@@ -715,7 +750,7 @@ router.get('/proxy/video', async (req: Request, res: Response) => {
   try {
     const upstream = await axios.get(url, {
       responseType: 'stream',
-      timeout: 20000,
+      timeout: 60000,
       headers: {
         'User-Agent': 'Mozilla/5.0',
         'Accept': '*/*',

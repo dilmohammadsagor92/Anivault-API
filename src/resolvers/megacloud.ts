@@ -48,7 +48,7 @@ export async function resolveMegacloud(embedUrl: string): Promise<StreamResult |
         'X-Requested-With': 'XMLHttpRequest',
         'Accept': 'application/json',
       },
-      timeout: 10000,
+      timeout: 45000,
     });
 
     const data = res.data;
@@ -107,7 +107,7 @@ export async function resolveVidstreaming(embedUrl: string): Promise<StreamResul
         'Referer': embedUrl,
         'X-Requested-With': 'XMLHttpRequest',
       },
-      timeout: 10000,
+      timeout: 45000,
     });
 
     const data = res.data;

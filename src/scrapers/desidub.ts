@@ -309,7 +309,7 @@ async function enrichDesidubHlsOptions(m3u8: string | null, referer: string, sub
         Accept: '*/*',
         Referer: referer,
       },
-      timeout: 12000,
+      timeout: 45000,
       responseType: 'text',
       transformResponse: [(data) => data],
     });
@@ -596,7 +596,7 @@ export async function resolveVidmoly(embedUrl: string): Promise<{ m3u8: string |
   try {
     const res = await axios.get(embedUrl, {
       headers: { ...HEADERS, Referer: BASE + '/' },
-      timeout: 12000,
+      timeout: 45000,
     });
     if (res.status === 200) {
       const html = String(res.data);
@@ -621,7 +621,7 @@ export async function resolveStreamRuby(embedUrl: string): Promise<{ m3u8: strin
   try {
     const res = await axios.get(embedUrl, {
       headers: { ...HEADERS, Referer: BASE + '/' },
-      timeout: 12000,
+      timeout: 45000,
     });
     if (res.status === 200) {
       const html = String(res.data);
@@ -648,7 +648,7 @@ export async function resolveAbyss(embedUrl: string): Promise<{ m3u8: string | n
   try {
     const res = await axios.get(embedUrl, {
       headers: { ...HEADERS, Referer: BASE + '/' },
-      timeout: 12000,
+      timeout: 45000,
     });
     if (res.status !== 200) return null;
 
@@ -731,7 +731,7 @@ export async function resolveEarnVids(embedUrl: string): Promise<{ m3u8: string 
   try {
     const res = await axios.get(embedUrl, {
       headers: { ...HEADERS, Referer: 'https://gdmirrorbot.nl/' },
-      timeout: 12000,
+      timeout: 45000,
     });
     if (res.status === 200) {
       const html = String(res.data);
@@ -770,7 +770,7 @@ export async function resolveP2PPlay(embedUrl: string): Promise<{ m3u8: string |
         'User-Agent': HEADERS['User-Agent'],
         'Referer': `https://${domain}/#${videoId}`,
       },
-      timeout: 10000,
+      timeout: 45000,
     });
 
     if (res.status === 200 && typeof res.data === 'string') {
@@ -800,7 +800,7 @@ export async function resolveP2PPlay(embedUrl: string): Promise<{ m3u8: string |
                 'User-Agent': HEADERS['User-Agent'],
                 'Referer': `https://${domain}/#${videoId}`,
               },
-              timeout: 4000,
+              timeout: 15000,
               validateStatus: (status) => status === 200,
             });
             if (probeRes.status === 200 && typeof probeRes.data === 'string' && probeRes.data.includes('#EXTM3U')) {
@@ -848,7 +848,7 @@ export async function resolveGdMirrorBot(embedUrl: string): Promise<{ m3u8: stri
           'Referer': embedUrl,
           'Content-Type': 'application/x-www-form-urlencoded',
         },
-        timeout: 12000,
+        timeout: 45000,
       });
     } catch {
       res = await axios.post('https://gdmirrorbot.nl/embedhelper2.php', payload.toString(), {
@@ -857,7 +857,7 @@ export async function resolveGdMirrorBot(embedUrl: string): Promise<{ m3u8: stri
           'Referer': embedUrl,
           'Content-Type': 'application/x-www-form-urlencoded',
         },
-        timeout: 12000,
+        timeout: 45000,
       });
     }
 
@@ -1025,7 +1025,7 @@ export async function getDesidubStream(sourceIdOrUrl: string): Promise<DesidubSt
       if (embedUrl.includes('/external/')) {
         const extHtml = await getTextWithRetry(embedUrl, {
           headers: cloudHeaders,
-          timeout: 40000,
+          timeout: 150000,
         }, 2);
         const playMatch =
           extHtml.match(/src=['"](\/play\/[^'"]+)['"]/i) ||
@@ -1046,7 +1046,7 @@ export async function getDesidubStream(sourceIdOrUrl: string): Promise<DesidubSt
           'Referer': 'https://cloud.desidubanime.me/',
           'Origin': 'https://cloud.desidubanime.me',
         },
-        timeout: 40000,
+        timeout: 150000,
       }, 2);
 
       const cloudConfig = extractCloudJwConfig(playHtml, playUrl);
@@ -1091,7 +1091,7 @@ export async function getDesidubStream(sourceIdOrUrl: string): Promise<DesidubSt
 
   // Fallback: direct m3u8 scan
   try {
-    const res = await axios.get(embedUrl, { headers: HEADERS, timeout: 10000 });
+    const res = await axios.get(embedUrl, { headers: HEADERS, timeout: 45000 });
     const html = String(res.data);
     const unpacked = unpackPacked(html);
     const text = unpacked || html;
@@ -1148,7 +1148,7 @@ async function getDesidubSearchNonce(): Promise<string> {
   try {
     const res = await http.get('/', {
       headers: HEADERS,
-      timeout: 8000,
+      timeout: 30000,
     });
     const match = String(res.data).match(/"search_actions":\s*"([a-f0-9]+)"/i) ||
                   String(res.data).match(/nonce['"]?\s*:\s*['"]([a-f0-9]+)['"]/i);
@@ -1253,7 +1253,7 @@ export async function searchDesidub(query: string): Promise<DesidubSearchResult[
         ...HEADERS,
         'X-Requested-With': 'XMLHttpRequest',
       },
-      timeout: 10000,
+      timeout: 45000,
       validateStatus: (status) => status < 500,
     });
 
@@ -1270,7 +1270,7 @@ export async function searchDesidub(query: string): Promise<DesidubSearchResult[
           ...HEADERS,
           'X-Requested-With': 'XMLHttpRequest',
         },
-        timeout: 10000,
+        timeout: 45000,
       });
     }
 
@@ -1313,7 +1313,7 @@ export async function searchDesidub(query: string): Promise<DesidubSearchResult[
           'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
           'X-Requested-With': 'XMLHttpRequest',
         },
-        timeout: 10000,
+        timeout: 45000,
       });
 
       const html = res.data?.data?.html || (typeof res.data?.data === 'string' ? res.data.data : '');
@@ -1426,7 +1426,7 @@ export async function findDesidubSlug(title: string): Promise<string | null> {
       try {
         const res = await http.get(`/anime/${candidate}/`, {
           headers: HEADERS,
-          timeout: 8000,
+          timeout: 30000,
           validateStatus: (status) => status < 500,
         });
         if (res.status === 200) return candidate;
@@ -1471,7 +1471,7 @@ export async function getDesidubEpisodes(slug: string): Promise<DesidubEpisode[]
       try {
         res = await http.get(`/anime/${slug}/`, {
           headers: HEADERS,
-          timeout: 12000,
+          timeout: 45000,
           validateStatus: (status) => status < 500,
         });
         if (res.status === 200) break;
@@ -1506,7 +1506,7 @@ export async function getDesidubEpisodes(slug: string): Promise<DesidubEpisode[]
           try {
             const retryRes = await http.get(`/anime/${candidate.item.slug}/`, {
               headers: HEADERS,
-              timeout: 12000,
+              timeout: 45000,
               validateStatus: (status) => status < 500,
             });
             if (retryRes.status === 200) {
@@ -1569,7 +1569,7 @@ export async function getDesidubEpisodes(slug: string): Promise<DesidubEpisode[]
               order: 'asc',
             },
             headers: HEADERS,
-            timeout: 10000,
+            timeout: 45000,
           });
 
           if (ajaxRes.status === 200 && ajaxRes.data?.success && Array.isArray(ajaxRes.data.data?.episodes)) {

@@ -60,7 +60,7 @@ export async function getZokoAnimeStream(sourceId: string): Promise<ZokoAnimeStr
 
   const embedUrl = 'https://zokoanime.video/stream/mal/' + malId + '/' + episode + '/' + type;
   const response = await axios.get(embedUrl, {
-    timeout: 15000,
+    timeout: 45000,
     responseType: 'text',
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AniVaultScraper/1.0)' },
   });

@@ -413,7 +413,7 @@ async function parseM3u8Subtitles(m3u8Url: string, referer: string): Promise<Ani
   try {
     const { data } = await axios.get<string>(m3u8Url, {
       headers: { ...DEFAULT_HEADERS, Referer: referer },
-      timeout: 5000,
+      timeout: 30000,
     });
     const tracks: AnikotoSubtitle[] = [];
     for (const line of data.split('\n')) {
@@ -469,7 +469,7 @@ async function resolveKiwi(malId: string, epNum: string, timestamp: string, type
       const mapperUrl = `${mapperBase}/${encodeURIComponent(malId)}/${encodeURIComponent(epNum)}/${encodeURIComponent(timestamp)}`;
       const { data } = await axios.get(mapperUrl, {
         headers: { ...DEFAULT_HEADERS, Referer: BASE + '/', Origin: BASE },
-        timeout: 8000,
+        timeout: 30000,
       });
       if (!data || typeof data !== 'object') {
         log(`kiwi: ${mapperBase} returned non-object`, data);
@@ -560,7 +560,7 @@ async function resolveVidstream(embedUrl: string, referer: string): Promise<Anik
   try {
     const { data: html } = await axios.get<string>(embedUrl, {
       headers: { ...DEFAULT_HEADERS, Referer: referer },
-      timeout: 8000,
+      timeout: 30000,
     });
 
     const epIdMatch = html.match(/data-ep-id=["'](\d+)["']/);
@@ -584,7 +584,7 @@ async function resolveVidstream(embedUrl: string, referer: string): Promise<Anik
     const saveDataUrl = `${domain2}/save_data.php?id=${epId}-${epType}`;
     const { data } = await axios.get(saveDataUrl, {
       headers: { ...DEFAULT_HEADERS, Referer: referer },
-      timeout: 8000,
+      timeout: 30000,
     });
 
     const sources = data?.data?.sources ?? [];
@@ -615,7 +615,7 @@ async function getMegacloudKeys(): Promise<Record<string, string>> {
   if (_megacloudKeysCache && now - _megacloudKeysCacheAt < MEGACLOUD_KEYS_TTL_MS) return _megacloudKeysCache;
   const { data } = await axios.get<Record<string, string>>(
     'https://raw.githubusercontent.com/yogesh-hacker/MegacloudKeys/refs/heads/main/keys.json',
-    { timeout: 5000 }
+    { timeout: 30000 }
   );
   _megacloudKeysCache = data;
   _megacloudKeysCacheAt = now;
@@ -639,7 +639,7 @@ async function doMegacloud(embedUrl: string, html: string, referer: string, serv
 
     const { data } = await axios.get(sourcesUrl, {
       headers: { ...DEFAULT_HEADERS, Accept: '*/*', 'X-Requested-With': 'XMLHttpRequest', Referer: referer },
-      timeout: 8000,
+      timeout: 30000,
     });
 
     const subtitles: AnikotoSubtitle[] = (data?.tracks || [])
@@ -660,7 +660,7 @@ async function doMegacloud(embedUrl: string, html: string, referer: string, serv
           `?encrypted_data=${encodeURIComponent(data.sources[0].file)}` +
           `&nonce=${encodeURIComponent(nonce)}` +
           `&secret=${encodeURIComponent(secret)}`;
-        const { data: decrypted } = await axios.get(decryptUrl, { timeout: 8000 });
+        const { data: decrypted } = await axios.get(decryptUrl, { timeout: 30000 });
         m3u8 = (typeof decrypted === 'string' ? decrypted : JSON.stringify(decrypted)).match(/"file":"(.*?)"/)?.[1] ?? null;
         if (!m3u8) log('megacloud: decrypt API returned no "file"', decrypted);
       } catch (err) {
@@ -804,7 +804,7 @@ function getMegaPlaySigningKey(script: string): string | null {
     context.globalThis = context;
     vm.createContext(context);
     vm.runInContext(`${script.slice(0, entry.index)};globalThis.__megaPlaySigningKey=${keyExpression};`, context, {
-      timeout: 5000,
+      timeout: 30000,
     });
     return typeof context.__megaPlaySigningKey === 'string' ? context.__megaPlaySigningKey : null;
   } catch {
@@ -842,7 +842,7 @@ async function getMegaplayScripts(
     const contents = await Promise.all(
       scriptUrls.map((url) =>
         axios
-          .get<string>(url, { headers: { ...DEFAULT_HEADERS, Referer: referer }, timeout: 8000 })
+          .get<string>(url, { headers: { ...DEFAULT_HEADERS, Referer: referer }, timeout: 30000 })
           .then((res) => res.data)
           .catch(() => null)
       )
@@ -868,7 +868,7 @@ async function doMegaplay(host: string, html: string, referer: string, serverNam
   try {
     const { data } = await axios.get(`https://${host}/stream/getSources?id=${id}`, {
       headers: { ...DEFAULT_HEADERS, 'X-Requested-With': 'XMLHttpRequest', Referer: referer },
-      timeout: 8000,
+      timeout: 30000,
     });
 
     let m3u8: string | null | undefined = data?.sources?.file;
@@ -940,20 +940,20 @@ async function resolveAnikotoEmbed(embedUrl: string, serverName: string): Promis
       const url = embedUrl.replace('vidwish.live', 'megaplay.buzz').replace('megacloud.bloggy.click', 'megaplay.buzz');
       const host = new URL(url).host;
       const referer = `https://${host}/`;
-      const { data: html } = await axios.get<string>(url, { headers: { ...DEFAULT_HEADERS, Referer: referer }, timeout: 8000 });
+      const { data: html } = await axios.get<string>(url, { headers: { ...DEFAULT_HEADERS, Referer: referer }, timeout: 30000 });
       return doMegaplay(host, html, referer, serverName);
     }
 
     if (hostname.includes('megacloud.blog')) {
       const referer = new URL(embedUrl).origin + '/';
-      const { data: html } = await axios.get<string>(embedUrl, { headers: { ...DEFAULT_HEADERS, Referer: referer }, timeout: 8000 });
+      const { data: html } = await axios.get<string>(embedUrl, { headers: { ...DEFAULT_HEADERS, Referer: referer }, timeout: 30000 });
       return doMegacloud(embedUrl, html, referer, serverName);
     }
 
     if (hostname.includes('vidtube.site')) {
       const host = new URL(embedUrl).host;
       const referer = `https://${host}/`;
-      const { data: html } = await axios.get<string>(embedUrl, { headers: { ...DEFAULT_HEADERS, Referer: referer }, timeout: 8000 });
+      const { data: html } = await axios.get<string>(embedUrl, { headers: { ...DEFAULT_HEADERS, Referer: referer }, timeout: 30000 });
       return doMegaplay(host, html, referer, serverName);
     }
 
@@ -964,7 +964,7 @@ async function resolveAnikotoEmbed(embedUrl: string, serverName: string): Promis
       let referer = `https://${host}/`;
       let html: string;
       try {
-        const res = await axios.get<string>(currentUrl, { headers: { ...DEFAULT_HEADERS, Referer: referer }, timeout: 8000 });
+        const res = await axios.get<string>(currentUrl, { headers: { ...DEFAULT_HEADERS, Referer: referer }, timeout: 30000 });
         html = res.data;
         // axios/Node follow redirects transparently — `currentUrl` would
         // otherwise stay at the pre-redirect address, so a 30x straight to a

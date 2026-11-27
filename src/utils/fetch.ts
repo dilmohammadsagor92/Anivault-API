@@ -2,6 +2,45 @@ import axios, { AxiosInstance } from 'axios';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
+// Some hosts (this VM) can only reach the internet through an egress proxy
+// named by the standard *_proxy env vars. Axios ignores those vars by
+// default, so wire them in explicitly when present. On normal hosts
+// (Vercel/Render/Railway) the vars are unset and requests go direct.
+function envProxy(): any {
+  const raw =
+    process.env.https_proxy || process.env.HTTPS_PROXY || process.env.http_proxy || process.env.HTTP_PROXY || '';
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    return {
+      protocol: u.protocol.replace(':', ''),
+      host: u.hostname,
+      port: parseInt(u.port || '3128', 10),
+      ...(u.username
+        ? { auth: { username: decodeURIComponent(u.username), password: decodeURIComponent(u.password) } }
+        : {}),
+    };
+  } catch {
+    return undefined;
+  }
+}
+const ENV_PROXY = envProxy();
+
+// Per-host reality on proxied egress: some upstreams die through the proxy
+// (socket hang up) but work direct, others only work through the proxy.
+// Retry a network-level failure once on the opposite path before giving up.
+export function attachProxyFallback(instance: AxiosInstance): void {
+  if (!ENV_PROXY) return;
+  instance.interceptors.response.use(undefined, async (error: any) => {
+    const cfg: any = error?.config;
+    if (!cfg || cfg.__proxyRetried || error?.response) throw error;
+    cfg.__proxyRetried = true;
+    cfg.proxy = cfg.proxy ? false : ENV_PROXY;
+    return instance.request(cfg);
+  });
+}
+attachProxyFallback(axios);
+
 const FLARESOLVERR_URL = process.env.FLARESOLVERR_URL || '';
 
 // Cache CF clearance cookies per domain for 25 minutes
@@ -61,7 +100,7 @@ async function getCfClearance(baseURL: string): Promise<{ cookies: string; userA
 export function makeClient(baseURL: string, referer: string, useFlareSolverr: boolean = false, extra?: Record<string, string>): AxiosInstance {
   const instance = axios.create({
     baseURL,
-    timeout: 15000,
+    timeout: 45000,
     headers: {
       'User-Agent': UA,
       'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -72,6 +111,8 @@ export function makeClient(baseURL: string, referer: string, useFlareSolverr: bo
       ...extra,
     },
   });
+
+  attachProxyFallback(instance);
 
   if (useFlareSolverr) {
     // Inject CF clearance before every request — uses baseURL (not per-path URL)
@@ -98,7 +139,7 @@ export function makeAjaxClient(baseURL: string, referer: string, useFlareSolverr
 
 export const anilistClient = axios.create({
   baseURL: 'https://graphql.anilist.co',
-  timeout: 10000,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
