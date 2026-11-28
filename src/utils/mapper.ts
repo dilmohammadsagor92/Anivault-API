@@ -58,6 +58,26 @@ async function enrichAnikoto(result: SiteIds, altTitle?: string | null): Promise
   return result;
 }
 
+// Bound every enrichment: /info must answer in seconds even when an
+// upstream (DesiDub especially) hangs or is unreachable. A timed-out
+// enrichment simply leaves that source unset for this response; the
+// underlying lookup may still land in the scraper caches for next time.
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([
+    p,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]).catch(() => null);
+}
+
+async function enrichAll(result: SiteIds, altTitle?: string | null): Promise<SiteIds> {
+  await Promise.all([
+    withTimeout(enrichAnimeHeaven(result, altTitle), 8000),
+    withTimeout(enrichAnikoto(result, altTitle), 12000),
+    withTimeout(enrichDesidub(result, altTitle), 6000),
+  ]);
+  return result;
+}
+
 async function enrichDesidub(result: SiteIds, altTitle?: string | null): Promise<SiteIds> {
   if (result.siteIds.desidub || result.title === 'Unknown') return result;
   const slug = await findDesidubSlug(result.title).catch(() => null);
@@ -117,7 +137,7 @@ export async function getSiteIds(anilistId: number): Promise<SiteIds | null> {
     const wasMissingAnimeHeaven = !cached.siteIds.animeheaven;
     const wasMissingAnikoto = !cached.siteIds.anikoto;
     const wasMissingDesidub = !cached.siteIds.desidub;
-    const enriched = await enrichDesidub(await enrichAnikoto(await enrichAnimeHeaven(cached, cached.altTitle), cached.altTitle), cached.altTitle);
+    const enriched = await enrichAll(cached, cached.altTitle);
     if ((wasMissingAnimeHeaven && enriched.siteIds.animeheaven) || (wasMissingAnikoto && enriched.siteIds.anikoto) || (wasMissingDesidub && enriched.siteIds.desidub)) {
       cacheSet(cacheKey, enriched);
     }
@@ -152,9 +172,7 @@ export async function getSiteIds(anilistId: number): Promise<SiteIds | null> {
     // Anify down or missing — fall through to direct scraper fallbacks below
   }
 
-  await enrichAnimeHeaven(result, result.altTitle);
-  await enrichAnikoto(result, result.altTitle);
-  await enrichDesidub(result, result.altTitle);
+  await enrichAll(result, result.altTitle);
 
   // If still no zoro ID, try a slug guess (title-anilistId format common on HiAnime clones)
   // This is a heuristic and may not always work
@@ -180,7 +198,7 @@ export async function getSiteIdsByMal(malId: number): Promise<SiteIds | null> {
     const wasMissingAnimeHeaven = !cached.siteIds.animeheaven;
     const wasMissingAnikoto = !cached.siteIds.anikoto;
     const wasMissingDesidub = !cached.siteIds.desidub;
-    const enriched = await enrichDesidub(await enrichAnikoto(await enrichAnimeHeaven(cached, cached.altTitle), cached.altTitle), cached.altTitle);
+    const enriched = await enrichAll(cached, cached.altTitle);
     if ((wasMissingAnimeHeaven && enriched.siteIds.animeheaven) || (wasMissingAnikoto && enriched.siteIds.anikoto) || (wasMissingDesidub && enriched.siteIds.desidub)) {
       cacheSet(cacheKey, enriched);
     }
@@ -205,9 +223,7 @@ export async function getSiteIdsByMal(malId: number): Promise<SiteIds | null> {
     siteIds: {},
   };
 
-  await enrichAnimeHeaven(result, result.altTitle);
-  await enrichAnikoto(result, result.altTitle);
-  await enrichDesidub(result, result.altTitle);
+  await enrichAll(result, result.altTitle);
 
   cacheSet(cacheKey, result);
   return result;
